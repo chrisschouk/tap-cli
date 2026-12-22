@@ -266,7 +266,7 @@ platform type and enrichment state, so the list shows those.
 
 ### `tap pitch`: draft pitches
 
-Asks TAP to draft pitch variants for one contact in a campaign. TAP saves the draft for review. It never sends.
+Asks TAP to draft pitch variants for one contact in a campaign. TAP saves the draft for review. It never sends. The command ends with the `tap approve` line that asks a person about that draft.
 
 ```bash
 tap pitch <campaign-id>                                  # interactive contact selection
@@ -294,11 +294,14 @@ The CLI never approves or sends. Its API key can create a request, read the answ
 tap approve <campaign-id>                          # choose pitches, ask, wait
 tap approve <campaign-id> --all                    # every pitch waiting for approval
 tap approve <campaign-id> --pitch <id> --pitch <id>
+tap approve <campaign-id> --drafts --all           # put the drafts up for approval too
 tap approve <campaign-id> --all --no-wait --json   # for agents: return the request at once
 tap approve status <request-id> --wait --json      # then wait for the answer
 ```
 
-While it waits, `o` opens the link on this computer and `c` or Ctrl+C withdraws the request. SIGTERM and SIGHUP withdraw it too. Press `c` or Ctrl+C a second time to quit without waiting for the withdrawal. A request expires after 15 minutes. If nothing waits for approval but the campaign has drafts, `tap approve` lists them and prints the TAP page where you send them for approval.
+While it waits, `o` opens the link on this computer and `c` or Ctrl+C withdraws the request. SIGTERM and SIGHUP withdraw it too. Press `c` or Ctrl+C a second time to quit without waiting for the withdrawal. A request expires after 15 minutes.
+
+A draft has to be put up for approval before a person can be asked about it. `--drafts` does that for the campaign's drafts, `--pitch <id>` does it for a draft you name, and when nothing else waits the chooser offers the drafts. The draft stays unapproved and unsent until a person signed in to TAP says yes. If TAP refuses a draft, for example because its contact was already pitched, the CLI says why and asks about the rest.
 
 If TAP stops answering while it waits (a dropped connection, a 5xx or a 429), `tap approve` keeps trying until the request expires, honouring Retry-After. Whenever it stops without an answer or a confirmed withdrawal (TAP unreachable, the key refused with 401 or 403, a withdrawal that failed, or you quit), it says why, that the request may still be answered, and prints its id, code, link, expiry and the command that reads the answer later: `tap approve status <request-id> --wait`. With `--json`, stdout carries `{ "outcome": "left_open", "id", "code", "url", "expires_at", "status": "unknown", "reason", "status_command" }`. Every `--json` result names its ending in `outcome`: `answered`, `withdrawn`, `open`, `gone` or `left_open`.
 
@@ -315,7 +318,8 @@ TAP takes up to 50 pitches a request. Ask about more and `tap approve` asks abou
 | Flag | Description |
 |------|-------------|
 | `--all` | Ask about every pitch waiting for approval (up to 50) |
-| `--pitch <id>` | Ask about this pitch. Repeat for more |
+| `--drafts` | Include drafts: put them up for approval, then ask about them too |
+| `--pitch <id>` | Ask about this pitch or draft. Repeat for more |
 | `--no-wait` | Return once the request exists. Check it with `tap approve status <request-id>` |
 | `--json` | Print the request, or the answer with a per-pitch summary, as JSON |
 
@@ -391,7 +395,7 @@ tap skill invocation <invocation-id>    # audit row inspector
 
 ### `tap queue`: daily action queue
 
-Shows TAP's action list, the same one as your Home page: follow-ups due, unread replies, stalled campaigns, contacts going cold and coverage to log.
+Shows TAP's action list: pitches to read and approve, pitches held for a release pack, pitches that did not send or may have gone, follow-ups due, unread replies, stalled campaigns, contacts going cold and coverage to log.
 
 ```bash
 tap queue

@@ -18,15 +18,16 @@
  *   tap approve <campaign-id>                    choose pitches, ask, wait
  *   tap approve <campaign-id> --all              ask about every waiting pitch
  *   tap approve <campaign-id> --pitch <id> ...   ask about these pitches
+ *   tap approve <campaign-id> --drafts --all     put the drafts up for approval too
  *   tap approve <campaign-id> --all --no-wait --json
  *   tap approve status <request-id> [--wait]
  */
 
 import { Command } from "commander";
 import chalk from "chalk";
-import * as clack from "@clack/prompts";
 import { fetchAllPages, MalformedReply, restRequest, TapApiError } from "../lib/rest.js";
 import { fetchPendingPitches, type PendingPitch } from "../lib/pending-pitches.js";
+import { proposeDrafts, type RefusedDraft } from "../lib/propose-drafts.js";
 import {
   ApprovalRejected,
   EXIT_CODE,
@@ -54,6 +55,7 @@ import { pitchTable, printCreateUnknown, printRejected, rejectedJson, renderEndi
 interface ApproveOptions {
   all?: boolean;
   pitch?: string[];
+  drafts?: boolean;
   wait: boolean;
   json?: boolean;
 }
@@ -101,6 +103,7 @@ async function loadCampaign(campaignId: string): Promise<Loaded> {
 }
 
 const waiting = (pending: PendingPitch[]) => pending.filter((p) => p.state === "pending_approval");
+const draftsOf = (pending: PendingPitch[]) => pending.filter((p) => p.state === "draft");
 
 /** A pitch's outlet falls back to its recipient's campaign contact. */
 function withOutlet(pitch: PendingPitch, outlets: Outlets): PickerPitch {
@@ -109,15 +112,14 @@ function withOutlet(pitch: PendingPitch, outlets: Outlets): PickerPitch {
   return { ...pitch, recipient: { ...r, outlet: outlets.get(r.to.toLowerCase()) ?? null } };
 }
 
-/**
- * No pitch waits for approval. List the drafts and point at the TAP page where
- * the person sends them for approval; the CLI does not queue them itself.
- */
-async function nothingWaiting(loaded: Loaded, opts: ApproveOptions): Promise<void> {
-  const drafts = loaded.pending.filter((p) => p.state === "draft");
+/** No pitch waits for approval. List the drafts, and say how to ask about them. */
+function nothingWaiting(loaded: Loaded, opts: ApproveOptions): void {
+  const drafts = draftsOf(loaded.pending);
   const url = dashboard.approveAndSend(loaded.campaign.id);
+  const command = `tap approve ${loaded.campaign.id} --drafts --all`;
   if (opts.json) {
-    out.json({ error: "Nothing is waiting for approval", drafts: drafts.map((d) => ({ id: d.id, subject: d.subject })), review_url: url });
+    const next = drafts.length > 0 ? { next_command: command } : {};
+    out.json({ error: "Nothing is waiting for approval", drafts: drafts.map((d) => ({ id: d.id, subject: d.subject })), ...next, review_url: url });
     return;
   }
   out.info("Nothing in this campaign is waiting for approval.");
@@ -127,35 +129,64 @@ async function nothingWaiting(loaded: Loaded, opts: ApproveOptions): Promise<voi
   if (drafts.some((d) => d.recipient)) out.table(["Draft", "To"], drafts.map((d) => [d.subject, to(d)]));
   else out.table(["Draft"], drafts.map((d) => [d.subject]));
   blank();
-  out.info(`${drafts.length === 1 ? "This draft has" : `These ${drafts.length} drafts have`} not been sent for approval. Send them for approval in TAP, then run tap approve ${loaded.campaign.id} again:`);
+  const [have, them] = drafts.length === 1 ? ["This draft has", "it"] : [`These ${drafts.length} drafts have`, "them"];
+  out.info(`${have} not been sent for approval. To ask a person about ${them}, run ${command}. Or read ${them} in TAP:`);
   console.log(`  ${chalk.hex(COLOUR.primary)(url)}`);
   blank();
-  if (!interactive(opts)) return;
-  const yes = await clack.confirm({ message: "Open it in your browser?", initialValue: true });
-  if (!clack.isCancel(yes) && yes) openUrl(url, (message) => out.error(`Failed to open browser: ${message}`));
+}
+
+/** What the person can ask about: the waiting pitches, and the drafts too when they said so or a terminal can show that nothing else waits. */
+function candidates(loaded: Loaded, opts: ApproveOptions): PendingPitch[] {
+  const ready = waiting(loaded.pending);
+  const drafts = draftsOf(loaded.pending);
+  if (opts.drafts) return [...ready, ...drafts];
+  if (ready.length > 0) {
+    if (!opts.json && drafts.length > 0) out.info(`${drafts.length === 1 ? "1 draft is" : `${drafts.length} drafts are`} left out. Add --drafts to ask about ${drafts.length === 1 ? "it" : "them"} too.`);
+    return ready;
+  }
+  if (!interactive(opts) || opts.all || drafts.length === 0) return [];
+  out.info("Nothing waits for approval yet, so these are the drafts. Choosing one asks a person to approve it.");
+  return drafts;
 }
 
 /** The pitches to ask about, or null when there is nothing to ask. */
 async function pitchesToAsk(loaded: Loaded, opts: ApproveOptions): Promise<string[] | null> {
   if (opts.pitch?.length) return [...new Set(opts.pitch)];
-  const ready = waiting(loaded.pending);
-  if (ready.length === 0) {
-    await nothingWaiting(loaded, opts);
+  const offered = candidates(loaded, opts);
+  if (offered.length === 0) {
+    nothingWaiting(loaded, opts);
     return null;
   }
-  if (opts.all) return ready.map((p) => p.id);
+  if (opts.all) return offered.map((p) => p.id);
   if (!interactive(opts)) {
     out.error("Choose the pitches with --all or --pitch <id>.");
     return null;
   }
-  const chosen = await pickPitches(ready.map((p) => withOutlet(p, loaded.outlets)));
+  const chosen = await pickPitches(offered.map((p) => withOutlet(p, loaded.outlets)));
   if (!chosen) throw new Stop(EXIT_CODE.interrupted);
   return chosen;
 }
 
+/** Put the chosen drafts up for approval, since TAP asks only about pitches that wait for it. Returns the pitches left to ask about. */
+async function withDraftsUp(ids: string[], loaded: Loaded, opts: ApproveOptions): Promise<string[]> {
+  const drafts = new Map(draftsOf(loaded.pending).map((d) => [d.id, d.subject]));
+  const refused = await proposeDrafts(ids.filter((id) => drafts.has(id)));
+  if (refused.length === 0) return ids;
+  const left = ids.filter((id) => !refused.some((r) => r.id === id));
+  if (left.length === 0 && opts.json) out.json({ error: "TAP would not put these drafts up for approval", refused });
+  else sayRefused(refused, drafts, opts);
+  return left;
+}
+
+function sayRefused(refused: RefusedDraft[], subjects: Map<string, string>, opts: ApproveOptions): void {
+  const say = opts.json ? (m: string) => console.error(m) : out.warn;
+  for (const { id, reason } of refused) say(`Not asked about "${subjects.get(id)}": ${reason}`);
+}
+
 function askAgainCommand(campaignId: string, opts: ApproveOptions): string {
-  if (opts.all) return `tap approve ${campaignId} --all`;
-  return opts.pitch?.length ? `tap approve ${campaignId} --pitch <id> for each of them` : `tap approve ${campaignId}`;
+  const drafts = opts.drafts ? " --drafts" : "";
+  if (opts.all) return `tap approve ${campaignId}${drafts} --all`;
+  return opts.pitch?.length ? `tap approve ${campaignId} --pitch <id> for each of them` : `tap approve ${campaignId}${drafts}`;
 }
 
 /** TAP takes 50 pitches a request. Say so, to stderr under --json, and how to ask about the rest. */
@@ -286,7 +317,8 @@ async function runApprove(campaignArg: string | undefined, opts: ApproveOptions)
   const loaded = await loadWithSpinner(campaignId, opts);
   const chosen = await pitchesToAsk(loaded, opts);
   if (!chosen) return EXIT_CODE.notApproved;
-  const ids = capped(chosen, campaignId, opts);
+  const ids = await withDraftsUp(capped(chosen, campaignId, opts), loaded, opts);
+  if (ids.length === 0) return EXIT_CODE.notApproved;
   return withStopRequest((stop) => askAndWait(ids, chosen.length, loaded, opts, stop));
 }
 
@@ -317,7 +349,8 @@ export function approveCommand(): Command {
     .description("Ask a signed-in person to approve pitches in TAP, then wait for their answer. Never approves or sends.")
     .argument("[campaign-id]", "Campaign ID (choose one when omitted)")
     .option("--all", "Ask about every pitch waiting for approval")
-    .option("--pitch <id>", "Ask about this pitch (repeat for more)", collect, [])
+    .option("--pitch <id>", "Ask about this pitch or draft (repeat for more)", collect, [])
+    .option("--drafts", "Include drafts: put them up for approval, then ask about them too")
     .option("--no-wait", "Return as soon as the request exists; check it with tap approve status")
     .option("--json", "Output as JSON")
     .enablePositionalOptions()

@@ -6,8 +6,8 @@
  *   tap pitch <campaign-id> <contact-id>       # specific contact
  *   tap pitch <campaign-id> --tone casual      # pick the tone
  *
- * TAP generates and saves the draft. Approving and sending it happen in TAP;
- * see `tap send <campaign-id>`.
+ * TAP generates and saves the draft. `tap approve` asks a person to approve
+ * it; approving and sending happen in TAP.
  */
 
 import { Command } from "commander";
@@ -78,6 +78,7 @@ export function pitchCommand(): Command {
           drafts: Array<{
             contact_id: string;
             contact_name: string;
+            draft_id?: string | null;
             variants: Array<{ subject: string; body: string; tone: string }>;
           }>;
           errors?: Array<{ contact_id: string; error: string }>;
@@ -122,7 +123,8 @@ export function pitchCommand(): Command {
           console.log("");
         }
 
-        navHint([`tap send ${campaignId}`]);
+        out.info("Saved as a draft. It goes nowhere until a person approves it.");
+        navHint([draft.draft_id ? `tap approve ${campaignId} --pitch ${draft.draft_id}` : `tap approve ${campaignId}`, `tap send ${campaignId}`]);
         blank();
       } catch (err) {
         handleError(err);

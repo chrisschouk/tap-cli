@@ -7,6 +7,12 @@
   fail the same way.
 - `tap contacts list`, `search` and `show` print TAP's reason where the address would be.
 
+- `tap approve` can put saved drafts up for approval before asking: `--drafts` offers them all,
+  `--pitch <draft id>` names one, and the chooser offers drafts when nothing is waiting. A signed-in
+  person still approves every pitch, and nothing sends before they do.
+- `tap pitch` ends with the `tap approve` command for the draft it just saved.
+- `tap queue` says "Queue is clear." when there is nothing to do.
+
 ## 0.6.0
 
 **Breaking:** The CLI talks to TAP only through the REST v1 API with a `tap_ak_` key. The legacy

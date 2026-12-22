@@ -1,8 +1,8 @@
 /**
  * Action queue command for the TAP CLI.
  *
- * Shows TAP's prioritised actions (the same list as the Home page): follow-ups
- * due, unread replies, stalled campaigns, contacts going cold, coverage to log.
+ * Shows TAP's prioritised actions: pitches waiting on a person, follow-ups due,
+ * unread replies, stalled campaigns, contacts going cold, coverage to log.
  */
 
 import { Command } from "commander";
@@ -69,7 +69,7 @@ export function queueCommand(): Command {
         }
 
         if (res.actions.length === 0) {
-          out.success("Queue is clear. Nice work.");
+          out.success("Queue is clear.");
         }
 
         navHint(["tap campaigns show <id>"]);

@@ -33,6 +33,13 @@ async function asked(): Promise<string> {
   return [...tapServer.state.approvals.values()].find((a) => a.status === "pending")!.id;
 }
 
+const PROPOSE_PATH = /^\/api\/v1\/pitches\/([^/]+)\/propose$/;
+const proposed = (calls: Recorded[]) => calls.flatMap((c) => (c.method === "POST" ? (PROPOSE_PATH.exec(c.path)?.[1] ?? []) : []));
+const allDrafts = () => tapServer.state.queue.forEach((r) => (r.state = r.state === "pending_approval" ? "draft" : r.state));
+/** TAP refuses to put this draft up for approval, as it does for a contact the artist has not opened yet. */
+const refuse = (id: string) =>
+  tapServer.state.faults.push({ method: "POST", path: new RegExp(`/pitches/${id}/propose$`), fault: { status: 409, body: JSON.stringify({ error: "Open this pitch from the release first." }) } });
+
 const REQUEST_PATH = /^\/api\/v1\/approval-requests\/[^/]+$/;
 const CANCEL_PATH = /^\/api\/v1\/approval-requests\/[^/]+\/cancel$/;
 const CREATE_PATH = /^\/api\/v1\/approval-requests$/;
@@ -154,19 +161,19 @@ describe("tap approve asks a person and waits", () => {
   }, T);
 
   it("explains a 422 per pitch and asks about nothing", async () => {
-    const draft = tapServer.state.queue.find((r) => r.state === "draft")!;
-    const run = await tap(["approve", CAMPAIGN_ID, "--pitch", draft.id, "--pitch", pendingIds()[0]]);
+    const approved = tapServer.state.queue.find((r) => r.state === "approved")!;
+    const run = await tap(["approve", CAMPAIGN_ID, "--pitch", approved.id, "--pitch", pendingIds()[0]]);
     expect(run.code).toBe(1);
-    expect(run.output).toMatch(/Still a draft.*Not waiting for approval/);
+    expect(run.output).toMatch(/Approved already.*Not waiting for approval/);
     expect(run.output).toContain("Nothing was asked");
     expect(tapServer.state.approvals.size).toBe(0);
   }, T);
 
   it("gives the 422 reasons as JSON", async () => {
-    const draft = tapServer.state.queue.find((r) => r.state === "draft")!;
-    const run = await tap(["approve", CAMPAIGN_ID, "--pitch", draft.id, "--json"]);
+    const approved = tapServer.state.queue.find((r) => r.state === "approved")!;
+    const run = await tap(["approve", CAMPAIGN_ID, "--pitch", approved.id, "--json"]);
     expect(run.code).toBe(1);
-    expect(JSON.parse(run.stdout).rejected).toEqual([{ id: draft.id, reason: "not_pending", label: "Not waiting for approval" }]);
+    expect(JSON.parse(run.stdout).rejected).toEqual([{ id: approved.id, reason: "not_pending", label: "Not waiting for approval" }]);
   }, T);
 
   it("prints the answer as JSON, keeping stdout for the JSON alone", async () => {
@@ -208,19 +215,67 @@ describe("tap approve asks a person and waits", () => {
     expect(run.calls.every((c) => c.method === "GET")).toBe(true);
   }, T);
 
-  it("lists the drafts and links to the TAP page that sends them for approval when nothing waits", async () => {
-    for (const row of tapServer.state.queue) if (row.state === "pending_approval") row.state = "draft";
+  it("lists the drafts and says how to ask about them when nothing waits, changing nothing", async () => {
+    allDrafts();
     const run = await tap(["approve", CAMPAIGN_ID, "--all"]);
     expect(run.code).toBe(1);
     expect(run.output).toContain("Nothing in this campaign is waiting for approval.");
     expect(run.output).toContain("Still a draft");
-    expect(run.output).toContain("These 4 drafts have not been sent for approval. Send them for approval in TAP");
+    expect(run.output).toContain(`These 4 drafts have not been sent for approval. To ask a person about them, run tap approve ${CAMPAIGN_ID} --drafts --all.`);
     expect(run.output).toContain(`${tapServer.url}/releases/${CAMPAIGN_ID}?tab=pitching`);
     expect(run.calls.every((c) => c.method === "GET")).toBe(true);
 
     const json = await tap(["approve", CAMPAIGN_ID, "--all", "--json"]);
-    expect(JSON.parse(json.stdout)).toMatchObject({ review_url: `${tapServer.url}/releases/${CAMPAIGN_ID}?tab=pitching` });
+    expect(JSON.parse(json.stdout)).toMatchObject({
+      next_command: `tap approve ${CAMPAIGN_ID} --drafts --all`,
+      review_url: `${tapServer.url}/releases/${CAMPAIGN_ID}?tab=pitching`,
+    });
     expect(JSON.parse(json.stdout).drafts).toHaveLength(4);
+  }, T);
+
+  it("puts drafts up for approval with --drafts, and a person still has to approve them", async () => {
+    allDrafts();
+    const run = await tap(["approve", CAMPAIGN_ID, "--drafts", "--all", "--no-wait", "--json"]);
+    expect(run.code).toBe(0);
+    expect(proposed(run.calls)).toEqual(pendingIds());
+    expect(pendingIds()).toHaveLength(4);
+    expect(onlyApproval()).toMatchObject({ status: "pending", answered_at: null });
+    expect(onlyApproval().items.map((i) => i.pitch_id)).toEqual(pendingIds());
+  }, T);
+
+  it("proposes only the drafts among the pitches it is given", async () => {
+    const [waiting] = pendingIds();
+    const draft = tapServer.state.queue.find((r) => r.state === "draft")!.id;
+    const run = await tap(["approve", CAMPAIGN_ID, "--pitch", waiting, "--pitch", draft, "--no-wait", "--json"]);
+    expect(run.code).toBe(0);
+    expect(proposed(run.calls)).toEqual([draft]);
+    expect(onlyApproval().items.map((i) => i.pitch_id)).toEqual([waiting, draft]);
+  }, T);
+
+  it("says when it leaves drafts out, and touches none", async () => {
+    const run = await tap(["approve", CAMPAIGN_ID, "--all", "--no-wait"]);
+    expect(run.code).toBe(0);
+    expect(run.output).toContain("1 draft is left out. Add --drafts to ask about it too.");
+    expect(proposed(run.calls)).toEqual([]);
+  }, T);
+
+  it("asks about the rest when TAP refuses one draft, and says why", async () => {
+    const draft = tapServer.state.queue.find((r) => r.state === "draft")!.id;
+    const ready = pendingIds();
+    refuse(draft);
+    const run = await tap(["approve", CAMPAIGN_ID, "--drafts", "--all", "--no-wait"]);
+    expect(run.code).toBe(0);
+    expect(run.output).toContain('Not asked about "Still a draft": Open this pitch from the release first.');
+    expect(onlyApproval().items.map((i) => i.pitch_id)).toEqual(ready);
+  }, T);
+
+  it("asks nothing and exits 1 when TAP refuses every draft", async () => {
+    const draft = tapServer.state.queue.find((r) => r.state === "draft")!.id;
+    refuse(draft);
+    const run = await tap(["approve", CAMPAIGN_ID, "--pitch", draft, "--json"]);
+    expect(run.code).toBe(1);
+    expect(JSON.parse(run.stdout).refused).toEqual([{ id: draft, reason: "Open this pitch from the release first." }]);
+    expect(tapServer.state.approvals.size).toBe(0);
   }, T);
 
   it("asks once about a pitch named twice", async () => {
