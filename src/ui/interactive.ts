@@ -21,13 +21,14 @@ import {
   outcomePrompt,
   statusPrompt,
 } from "./actions.js";
+import { contactLabel } from "./detail.js";
 
 type Hints = WorkspaceHints;
 
 interface ContactRow {
   id: string;
   name: string | null;
-  email: string;
+  email: string | null;
   outlet: string | null;
 }
 
@@ -332,7 +333,7 @@ async function contactListDrillDown(contacts: ContactRow[]): Promise<void> {
     const drill = await prompts.select({
       message: "View contact details?",
       options: [
-        ...contacts.map((c) => ({ value: c.id, label: c.name || c.email, hint: c.outlet || undefined })),
+        ...contacts.map((c) => ({ value: c.id, label: contactLabel(c), hint: c.outlet || undefined })),
         { value: "back", label: chalk.dim("Back") },
       ],
     });

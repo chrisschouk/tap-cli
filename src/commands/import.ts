@@ -104,8 +104,8 @@ async function importBatches(contacts: ContactPayload[]): Promise<ImportTotals> 
  * the workspace's contact list, matched by email.
  */
 async function linkToCampaign(campaignId: string, contacts: ContactPayload[]): Promise<LinkTotals> {
-  const rows = await fetchAllPages<{ id: string; email: string }>("/api/v1/contacts", "contacts");
-  const idByEmail = new Map(rows.map((r) => [r.email.toLowerCase(), r.id]));
+  const rows = await fetchAllPages<{ id: string; email: string | null }>("/api/v1/contacts", "contacts");
+  const idByEmail = new Map(rows.flatMap((r) => (r.email ? [[r.email.toLowerCase(), r.id] as const] : [])));
   const ids = contacts.map((c) => idByEmail.get(c.email)).filter((id): id is string => Boolean(id));
   const totals: LinkTotals = { added: 0, already_linked: 0, not_found: contacts.length - ids.length };
   for (const batch of chunks(ids, LINK_BATCH)) {

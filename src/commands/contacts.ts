@@ -6,7 +6,7 @@ import { Command } from "commander";
 import chalk from "chalk";
 import { restRequest } from "../lib/rest.js";
 import * as out from "../output.js";
-import { field, fieldList, sectionHeader, relativeDate, navHint, shortDate, ansiPadEnd, campaignLabel } from "../ui/detail.js";
+import { field, fieldList, sectionHeader, relativeDate, navHint, shortDate, ansiPadEnd, campaignLabel, contactLabel } from "../ui/detail.js";
 import { handleError } from "../ui/errors.js";
 import { blank } from "../ui/format.js";
 import { COLOUR, GLYPH } from "../ui/theme.js";
@@ -43,11 +43,11 @@ async function showContact(
     }
 
     console.log("");
-    console.log(`  ${chalk.bold(contact.name || contact.email)}`);
+    console.log(`  ${chalk.bold(contactLabel(contact))}`);
     const headerParts = [
       contact.outlet,
       contact.role,
-      contact.email,
+      contact.email ?? contact.email_note,
     ].filter(Boolean);
     console.log(`  ${chalk.dim(headerParts.join("  ·  "))}`);
     console.log(chalk.dim(`  ${"\u2500".repeat(52)}`));
@@ -99,11 +99,11 @@ interface TimelineEvent {
 async function resolveContactId(idOrEmail: string): Promise<string | null> {
   if (!idOrEmail.includes("@")) return idOrEmail;
   const email = idOrEmail.toLowerCase().trim();
-  const { contacts } = await restRequest<{ contacts: Array<{ id: string; email: string }> }>(
+  const { contacts } = await restRequest<{ contacts: Array<{ id: string; email: string | null }> }>(
     "/api/v1/contacts",
     { query: { search: email } },
   );
-  return contacts.find((c) => c.email.toLowerCase() === email)?.id ?? null;
+  return contacts.find((c) => c.email?.toLowerCase() === email)?.id ?? null;
 }
 
 async function campaignNames(): Promise<Map<string, string>> {
@@ -123,12 +123,12 @@ function toTimeline(outcomes: HistoryOutcome[], names: Map<string, string>): Tim
 }
 
 function renderTimeline(
-  contact: { name: string | null; email: string; outlet: string | null },
+  contact: { name: string | null; email: string | null; outlet: string | null },
   events: TimelineEvent[],
 ): void {
   console.log("");
   console.log(
-    `  ${chalk.bold(contact.name || contact.email)}${contact.outlet ? chalk.dim(` -- ${contact.outlet}`) : ""}`,
+    `  ${chalk.bold(contactLabel(contact))}${contact.outlet ? chalk.dim(` -- ${contact.outlet}`) : ""}`,
   );
   console.log(`  ${chalk.dim(`Timeline (${events.length} events)`)}`);
   console.log(chalk.dim(`  ${"\u2500".repeat(52)}`));
@@ -172,7 +172,7 @@ async function showHistory(
     }
 
     const [{ contact }, { outcomes }, names] = await Promise.all([
-      restRequest<{ contact: { id: string; name: string | null; email: string; outlet: string | null } }>(
+      restRequest<{ contact: { id: string; name: string | null; email: string | null; outlet: string | null } }>(
         `/api/v1/contacts/${encodeURIComponent(resolvedId)}`,
       ),
       restRequest<{ outcomes: HistoryOutcome[] }>("/api/v1/outcomes", {
@@ -202,7 +202,10 @@ async function showHistory(
 interface ContactListRow {
   id: string;
   name: string | null;
-  email: string;
+  /** Null when the contact has no address or TAP is holding it back. */
+  email: string | null;
+  /** Why the address is held back, in TAP's own words. */
+  email_note?: string;
   outlet: string | null;
   platform_type: string | null;
   enriched: boolean | null;
@@ -225,7 +228,7 @@ function renderContactPage(res: ContactPage, emptyMessage: string): void {
     ["Name", "Email", "Outlet", "Platform", "Enriched"],
     res.contacts.map((c) => [
       out.truncate(c.name, 22),
-      out.truncate(c.email, 30),
+      out.truncate(c.email, 30) || c.email_note || "\u2014",
       out.truncate(c.outlet, 20) || "\u2014",
       c.platform_type || "\u2014",
       c.enriched ? chalk.hex(COLOUR.success)(GLYPH.check) : chalk.dim(GLYPH.dot),
@@ -378,11 +381,11 @@ Examples:
         }
 
         // Search to retrieve the generated ID
-        const searchRes = await restRequest<{ contacts: Array<{ id: string; name: string; email: string }> }>('/api/v1/contacts', {
+        const searchRes = await restRequest<{ contacts: Array<{ id: string; name: string; email: string | null }> }>('/api/v1/contacts', {
           query: { search: opts.email },
         });
 
-        const created = searchRes.contacts.find(c => c.email.toLowerCase() === opts.email.toLowerCase().trim());
+        const created = searchRes.contacts.find(c => c.email?.toLowerCase() === opts.email.toLowerCase().trim());
         spinner.stop();
 
         if (opts.json) {

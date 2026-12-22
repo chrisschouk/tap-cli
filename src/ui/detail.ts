@@ -151,6 +151,11 @@ export function navHint(hints: string[]): void {
   console.log(`  ${chalk.dim(hints.join("  " + GLYPH.dot + "  "))}`);
 }
 
+/** What to call a contact: their name, or whatever TAP has when the name or address is missing. */
+export function contactLabel(contact: { name?: string | null; email?: string | null; outlet?: string | null }): string {
+  return contact.name || contact.email || contact.outlet || "Unnamed contact";
+}
+
 /**
  * Format a campaign label as "Artist — Name" or just "Name".
  */

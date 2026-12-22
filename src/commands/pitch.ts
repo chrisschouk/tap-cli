@@ -18,7 +18,7 @@ import * as out from "../output.js";
 import { COLOUR } from "../ui/theme.js";
 import { createRailSpinner, divider, blank } from "../ui/format.js";
 import { handleError } from "../ui/errors.js";
-import { navHint } from "../ui/detail.js";
+import { navHint, contactLabel } from "../ui/detail.js";
 
 /** Pitch statuses TAP treats as not pitched yet (see apps/tap/lib/releases/thread.ts). */
 const UNPITCHED = new Set<string | null>([null, "not_pitched", "not_started"]);
@@ -55,7 +55,7 @@ export function pitchCommand(): Command {
             message: "Select a contact to pitch",
             options: unpitched.map((c) => ({
               value: c.contact?.id,
-              label: `${c.contact?.name || c.contact?.email}${c.contact?.outlet ? ` — ${c.contact?.outlet}` : ""}`,
+              label: `${c.contact ? contactLabel(c.contact) : ""}${c.contact?.outlet ? ` — ${c.contact?.outlet}` : ""}`,
             })),
           });
 

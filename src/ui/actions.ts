@@ -11,7 +11,7 @@ import { restRequest } from "../lib/rest.js";
 import * as out from "../output.js";
 import { GLYPH } from "./theme.js";
 import { blank } from "./format.js";
-import { campaignLabel } from "./detail.js";
+import { campaignLabel, contactLabel } from "./detail.js";
 import { runCommand } from "./run-command.js";
 import { VALID_OUTCOME_TYPES } from "../lib/outcome-mapping.js";
 
@@ -24,7 +24,7 @@ interface CampaignRow {
 
 interface CampaignContactRow {
   pitch_status: string | null;
-  contact: { id: string; name: string | null; email: string; outlet: string | null } | null;
+  contact: { id: string; name: string | null; email: string | null; outlet: string | null } | null;
 }
 
 const CAMPAIGN_STATUSES = ["draft", "active", "paused", "completed", "archived"];
@@ -86,7 +86,7 @@ export async function selectCampaignContact(
     options: [
       ...rows.map((c) => ({
         value: c.contact!.id,
-        label: c.contact!.name || c.contact!.email,
+        label: contactLabel(c.contact!),
         hint: [c.contact!.outlet, c.pitch_status].filter(Boolean).join(` ${chalk.dim(GLYPH.dot)} `) || undefined,
       })),
       { value: BACK, label: chalk.dim("Cancel") },
