@@ -1,12 +1,11 @@
 # Changelog
 
-## 0.6.1
+## 0.7.0
 
 - `tap import --campaign` no longer fails when the workspace holds a contact whose address TAP is
   holding back. Looking a contact up by email (`tap contacts show`, `tap contacts history`) could
   fail the same way.
 - `tap contacts list`, `search` and `show` print TAP's reason where the address would be.
-
 - `tap approve` can put saved drafts up for approval before asking: `--drafts` offers them all,
   `--pitch <draft id>` names one, and the chooser offers drafts when nothing is waiting. A signed-in
   person still approves every pitch, and nothing sends before they do.

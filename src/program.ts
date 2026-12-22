@@ -21,7 +21,7 @@ import { skillCommand } from "./commands/skill.js";
 import { mcpCommand, connectCommand } from "./commands/mcp.js";
 import { doctorCommand } from "./commands/doctor.js";
 
-export const VERSION = "0.6.1";
+export const VERSION = "0.7.0";
 
 /**
  * Build the Commander program with all commands registered.
