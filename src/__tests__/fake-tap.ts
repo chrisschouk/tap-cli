@@ -64,7 +64,9 @@ export interface Served {
 interface Contact {
   id: string;
   name: string;
-  email: string;
+  /** Null, with a reason in `email_note`, while TAP holds the address back. */
+  email: string | null;
+  email_note?: string;
   outlet: string | null;
   role: string | null;
   pipeline_status: string;
@@ -257,8 +259,8 @@ export function fakeTapState(opts: FakeTapOptions = {}, appUrl = "https://totala
     if (query.search) rows = rows.filter((c) => matches(c, query.search));
     if (query.platform_type) rows = rows.filter((c) => c.platform_type === query.platform_type);
     const { rows: pageRows, page, limit } = pageOf(rows, query);
-    const select = pageRows.map(({ id, name, email, outlet, role, pipeline_status, enriched, enriched_at, platform_type, created_at, updated_at }) => ({
-      id, name, email, outlet, role, pipeline_status, enriched, enriched_at, platform_type, created_at, updated_at,
+    const select = pageRows.map(({ id, name, email, email_note, outlet, role, pipeline_status, enriched, enriched_at, platform_type, created_at, updated_at }) => ({
+      id, name, email, ...(email_note ? { email_note } : {}), outlet, role, pipeline_status, enriched, enriched_at, platform_type, created_at, updated_at,
     }));
     return [200, { contacts: select, total: rows.length, page, limit }];
   };

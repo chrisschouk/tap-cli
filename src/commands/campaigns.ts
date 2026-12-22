@@ -7,7 +7,7 @@ import chalk from "chalk";
 import { restRequest } from "../lib/rest.js";
 import * as out from "../output.js";
 import { GLYPH, COLOUR } from "../ui/theme.js";
-import { sectionHeader, sparkbar, shortDate, navHint, ansiPadEnd } from "../ui/detail.js";
+import { sectionHeader, sparkbar, shortDate, navHint, ansiPadEnd, contactLabel } from "../ui/detail.js";
 import { handleError } from "../ui/errors.js";
 import { blank } from "../ui/format.js";
 
@@ -70,7 +70,7 @@ async function showCampaign(
     // -- Contact table --
     if (contacts.length > 0) {
       const rows = contacts.map((c) => [
-        out.truncate(c.contact?.name || c.contact?.email || "", 22),
+        out.truncate(c.contact ? contactLabel(c.contact) : "", 22),
         out.truncate(c.contact?.outlet || "", 16) || "—",
         out.pitchStatusBadge(c.pitch_status),
         shortDate(c.last_pitched_at),

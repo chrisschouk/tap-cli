@@ -160,6 +160,36 @@ describe("import", () => {
   }, T);
 });
 
+describe("a contact whose address TAP holds back", () => {
+  const NOTE = "Address shown once you've pitched them";
+  beforeEach(() => {
+    Object.assign(tapServer.state.contacts[1], { email: null, email_note: NOTE });
+  });
+
+  it("still links an import to the campaign", async () => {
+    const file = join(process.cwd(), "src/__tests__/fixtures/sink-wash-envelope.json");
+    const { code, output } = await tap(["import", file, "--yes", "--campaign", CAMPAIGN_ID]);
+    expect(code).toBe(0);
+    expect(output).toContain("3 added to the campaign");
+  }, T);
+
+  it("still finds another contact by email when the held one matches the search too", async () => {
+    tapServer.state.contacts[1].name = "dev@worldwidefm.net (old)";
+    const { code, output } = await tap(["contacts", "show", "dev@worldwidefm.net"]);
+    expect(code).toBe(0);
+    expect(output).toContain("Dev Shah");
+  }, T);
+
+  it("shows TAP's reason in place of the address", async () => {
+    const list = await tap(["contacts", "list"]);
+    expect(list.code).toBe(0);
+    expect(list.output).toContain(NOTE);
+    const show = await tap(["contacts", "show", tapServer.state.contacts[1].id]);
+    expect(show.code).toBe(0);
+    expect(show.output).toContain(NOTE);
+  }, T);
+});
+
 describe("errors and config", () => {
   it("shows TAP's year-plan message from a real route", async () => {
     const { code, output } = await tap(["campaigns", "list"], { env: { TAP_API_KEY: NO_PLAN_KEY } });

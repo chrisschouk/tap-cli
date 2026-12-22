@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
+
+- `tap import --campaign` no longer fails when the workspace holds a contact whose address TAP is
+  holding back. Looking a contact up by email (`tap contacts show`, `tap contacts history`) could
+  fail the same way.
+- `tap contacts list`, `search` and `show` print TAP's reason where the address would be.
 
 ## 0.6.0
 
