@@ -6,7 +6,8 @@ import { join } from "node:path";
  * Every TAP route the CLI may call. Adding a call means adding it here, where
  * review sees it. Approving and sending a pitch are human-only in TAP, so no
  * approve or send route may ever appear. POST /campaigns/:id/pitches drafts
- * pitches; it does not send them. The approval-request routes ask a person,
+ * pitches; it does not send them. POST /pitches/:id/propose moves a draft into
+ * the approval queue, still unapproved. The approval-request routes ask a person,
  * read their answer and withdraw the ask; only a signed-in browser session can
  * answer (apps/tap/app/api/approval-requests/:id/answer, outside v1).
  */
@@ -31,6 +32,7 @@ const ALLOWED = new Set([
   "GET /api/v1/outcomes",
   "POST /api/v1/outcomes",
   "GET /api/v1/outreach/queue",
+  "POST /api/v1/pitches/:id/propose",
   "GET /api/v1/skills",
   "GET /api/v1/skills/:id",
   "POST /api/v1/skills/:id/fork",

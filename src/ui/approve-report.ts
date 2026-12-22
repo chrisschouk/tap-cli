@@ -106,7 +106,7 @@ export function printRejected(rejected: RejectedPitch[], subjects: ReadonlyMap<s
   );
   blank();
   out.info("Nothing was asked. Only pitches waiting for approval can go in a request.");
-  out.info("Send drafts for approval in TAP, or ask about the others on their own.");
+  out.info("Leave these out, and ask about the others on their own.");
 }
 
 export function rejectedJson(rejected: RejectedPitch[]) {

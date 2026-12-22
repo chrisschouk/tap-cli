@@ -55,3 +55,25 @@ describe("the chooser in a 24-row terminal", () => {
     expect(run.calls.some((c) => c.method === "POST")).toBe(false);
   }, T);
 });
+
+describe("the chooser when only drafts are left", () => {
+  const drafts = () => tapServer.state.queue.filter((r) => r.state === "draft").map((r) => r.id);
+  const proposals = (calls: Array<{ method: string; path: string }>) => calls.filter((c) => c.method === "POST" && c.path.endsWith("/propose")).length;
+  beforeEach(() => tapServer.state.queue.forEach((r) => (r.state = r.state === "pending_approval" ? "draft" : r.state)));
+
+  it("puts the chosen drafts up for approval and asks about them", async () => {
+    const before = drafts();
+    const run = await chooser([{ send: "a" }, { send: " " }, { wait: "1 of 54 chosen" }, { send: "\r" }, { wait: "Check the answer" }]);
+    expect(run.code).toBe(0);
+    expect(run.stdout).toContain("Nothing waits for approval yet, so these are the drafts.");
+    expect(proposals(run.calls)).toBe(1);
+    expect(pending()).toEqual(before.slice(0, 1));
+  }, T);
+
+  it("leaves every draft alone when the person quits", async () => {
+    const run = await chooser([{ send: "q" }]);
+    expect(run.code).toBe(130);
+    expect(proposals(run.calls)).toBe(0);
+    expect(pending()).toEqual([]);
+  }, T);
+});

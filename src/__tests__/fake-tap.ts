@@ -435,6 +435,18 @@ export function fakeTapState(opts: FakeTapOptions = {}, appUrl = "https://totala
     return found ? [200, publicRequest(expireIfDue(found))] : [404, { error: "Approval request not found" }];
   };
 
+  /** pitch-review-handoff.ts proposeDraft: a draft moves to pending_approval; one already waiting stays there. */
+  const proposePitch: Handler = ({ params, body }) => {
+    const { reason, confidence } = (body ?? {}) as { reason?: string; confidence?: number };
+    if (typeof reason !== "string" || reason.trim().length < 8) return [400, { error: "reason is required (at least 8 characters)" }];
+    if (typeof confidence !== "number" || confidence < 0 || confidence > 1) return [400, { error: "confidence must be a number from 0 to 1" }];
+    const row = queue.find((r) => r.id === params[0]);
+    if (!row) return [404, { error: "Pitch draft not found in this workspace" }];
+    if (!["draft", "pending_approval"].includes(row.state) || row.send_status !== "draft") return [409, { error: "Only unsent drafts awaiting review may enter this queue." }];
+    row.state = "pending_approval";
+    return [200, { ok: true, pitch_id: row.id, campaign_id: CAMPAIGN_ID, approval_state: "pending_approval" }];
+  };
+
   const cancelApproval: Handler = ({ params }) => {
     const found = approvals.get(params[0]);
     if (!found) return [404, { error: "Approval request not found" }];
@@ -475,6 +487,7 @@ export function fakeTapState(opts: FakeTapOptions = {}, appUrl = "https://totala
     ["POST", /^\/api\/v1\/approval-requests$/, createApproval],
     ["GET", /^\/api\/v1\/approval-requests\/([^/]+)$/, readApproval],
     ["POST", /^\/api\/v1\/approval-requests\/([^/]+)\/cancel$/, cancelApproval],
+    ["POST", /^\/api\/v1\/pitches\/([^/]+)\/propose$/, proposePitch],
     ["GET", /^\/api\/v1\/campaigns$/, ({ query }) => {
       const rows = query.status ? [CAMPAIGN].filter((c) => c.status === query.status) : [CAMPAIGN];
       const { rows: pageRows, page, limit } = pageOf(rows, query);
@@ -493,7 +506,7 @@ export function fakeTapState(opts: FakeTapOptions = {}, appUrl = "https://totala
     ["POST", /^\/api\/v1\/campaigns\/([^/]+)\/pitches$/, ({ body }) => {
       const tone = (body as { tone?: string }).tone;
       const tones = tone ? [tone] : ["professional", "casual", "enthusiastic"];
-      return [201, { drafts: [{ contact_id: contacts[0].id, contact_name: "Jo Presenter", variants: tones.map((t) => ({ subject: "Night Drive", body: `Hi Jo,\nNew single for you (${t}).`, tone: t })) }] }];
+      return [201, { drafts: [{ contact_id: contacts[0].id, contact_name: "Jo Presenter", draft_id: uuid(0xb0, 5), variants: tones.map((t) => ({ subject: "Night Drive", body: `Hi Jo,\nNew single for you (${t}).`, tone: t })) }] }];
     }],
     ["GET", /^\/api\/v1\/outreach\/queue$/, outreachQueue],
     ["GET", /^\/api\/v1\/contacts$/, listContacts],

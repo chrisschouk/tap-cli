@@ -66,6 +66,7 @@ describe("pitch", () => {
     const { code, output, calls } = await tap(["pitch", CAMPAIGN_ID, "k1", "--tone", "casual"]);
     expect(code).toBe(0);
     expect(output).toContain("New single for you (casual).");
+    expect(output).toMatch(new RegExp(`tap approve ${CAMPAIGN_ID} --pitch [0-9a-f-]{36}`));
     expect(output).toContain(`tap send ${CAMPAIGN_ID}`);
     expect(calls.map((c) => c.body)).toEqual([{ contact_ids: ["k1"], tone: "casual" }]);
   }, T);
